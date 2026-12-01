@@ -2,7 +2,10 @@
    The trial is the main game's files plus this one. d198 (まえ): the public trial has two modes only — タイムアタック and
    6艇レース — and a short settings screen. To update the trial, copy the main game's js/ and index.html over and keep this
    file and its <script> line (and the 体験版 title). */
-const TRIAL = { ver: 't220', base: 'd416' };
+const TRIAL = { ver: 't226', base: 'd419' };
+// t226 (まえ 2026-12-01: 更新のたびに告知ポストを先に出して、そのリンクを載せて公開。意見はそのポストへのリプで): the title's X button.
+// One fixed address per version (x.com / twitter.com only); empty = no button. Opens outside the game (new tab, noopener).
+const TRIAL_X = 'https://x.com/HalfLife_mae/status/2127709510408208725';
 // d384 (まえ: 体験版はその時の本編に合わせて版ごとに塗装を固定、選択なし): なにわ = キャラ模様（体験版の期間だけ。なにわの既定ではない）
 if (typeof LIVERY !== 'undefined') LIVERY.fix = { suminoe: 'naniwa_cat', standard: 'practice' };
 { const r = document.getElementById('liveryRow'); if (r) r.remove(); }
@@ -10,9 +13,9 @@ if ($('verTag')) $('verTag').textContent = `${TRIAL.ver}（${GAME_VER}）`;
 const trialHide = el => { if (!el) return; el.hidden = true; el.style.display = 'none'; };
 // modes and tools that aren't in the trial
 for (const id of ['labLaunch', 'labLaunchStart', 'goDemo', 'entryBtn', 'sgBtn', 'logBtn', 'slitBtn', 'vlHold', 'devBtn',
-                  'pm6', 'pmRace', 'pmTALog', 'rankReset', 'pmTenji', 'pmClock', 'pmSetsu', 'pmReplay', 'taLog', 'taSlit',
+                  'pm6', 'pmRace', 'pmTALog', 'rankReset', 'pmTenji', 'pmClock', 'pmReplay', 'taLog', 'taSlit',
                   'pmPracticeBtn', 'pmPractice', 'pmDev', 'setTab_dev']) trialHide($(id));
-// menu (d227: the menu is the first screen): タイムアタック / 6艇レース
+// menu (d227: the menu is the first screen): タイムアタック / 6艇レース / 節間 (t222, まえ 2026-12-01: 節間モードを公開しよう、簡易的だが緊張感のあるレースができる)
 // settings: what a player needs; the rest of the controls under 詳しい操作設定, the developer ones gone
 {
   const lab = id => $(id) && $(id).closest('label');
@@ -79,6 +82,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 #titleScr .wip b{color:#ffc21a}
 #titleScr .menu{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(5vh + var(--sb,0px));display:flex;flex-direction:column;gap:1.6vh;width:min(330px,32vw)}
 #titleScr .menu button{font:inherit;font-size:clamp(15px,4.2vh,22px);font-weight:700;padding:1.6vh 14px;border-radius:12px;border:2px solid rgba(255,255,255,.85);background:#0b1430;color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#titleScr .menu button.xl{font-size:clamp(12px,3vh,16px);padding:1vh 10px;border-width:1px;background:rgba(11,20,48,.85)}
 #titleScr .menu button.go{background:#ffc21a;color:#111;border-color:#fff3c4}
 #titleScr .menu button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #titleScr .help{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(5vh + var(--sb,0px));width:min(440px,86vw);background:rgba(8,12,36,.95);border:1px solid rgba(255,255,255,.45);border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6}
@@ -92,7 +96,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   T.innerHTML = '<div class="glow"></div><img class="chars" src="title/chars.webp" alt="夏水・瑞月・羽美">'
     + '<img class="logoImg" src="title/logo.webp" alt="Honor for GP"><div class="logo" hidden><h1>Honor for GP</h1><span class="sub">波の向こうに</span></div><span class="tag">体験版</span>'
     + '<div class="wip"><b>開発中の体験版です。</b>まだ未完成のため、内容は製品版と異なることがあります。</div>'
-    + '<div class="menu"><button class="go" id="tGo">ゲーム開始</button><button id="tSet">設定</button><button id="tInst">インストール</button></div>'
+    + '<div class="menu"><button class="go" id="tGo">ゲーム開始</button><button id="tSet">設定</button><button id="tInst">インストール</button><button id="tX" class="xl" hidden>最新情報・ご意見はこちら（X）</button></div>'
     + `<div class="help" id="tHelp" hidden></div><div class="ver">${TRIAL.ver}（${GAME_VER}）</div>`;
   document.body.appendChild(T);
   // the pictures missing → the text logo (and no characters)
@@ -101,6 +105,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   const menu = T.querySelector('.menu'), help = $('tHelp');
   const close = () => { T.hidden = true; T.style.display = 'none'; };
   const open = () => { T.hidden = false; T.style.display = ''; help.hidden = true; menu.hidden = false; $('tGo').focus(); };
+  { const xb = $('tX'), ok = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]+(\/status\/\d+)?\/?$/.test(TRIAL_X);
+    xb.hidden = !ok; if (ok) xb.addEventListener('click', () => { const w = window.open(TRIAL_X, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; }); }
   $('tGo').addEventListener('click', () => { close(); try { if (!isPC() || screenMode === 'full') lockLandscape(); } catch (e) {} });
   // 設定 from the title comes back to the title
   let fromTitle = false;
@@ -281,3 +287,9 @@ async function galFetch(url) {
 })();
 // t193 公開版 (まえ: 公式ゴーストは無し。私が示さない方が面白い): the 公式ゴースト tab is not shown in the trial
 { const t = document.querySelector('#rankTabs [data-tab="official"]'); if (t) { t.hidden = true; t.style.display = 'none'; } }
+
+// t223 (まえ 2026-12-01: 節間モードを選んだ時に注意書き — 簡易節間モードで完成とは大きく異なる): a notice at the top of the 節間 start box
+{ const h = document.querySelector('#setsuNewBox h1');
+  if (h && !$('setsuTrialNote')) { const n = document.createElement('div'); n.id = 'setsuTrialNote';
+    n.style.cssText = 'margin:4px 0 10px;padding:8px 12px;border:1px solid var(--warn,#ffb02e);border-radius:8px;color:var(--warn,#ffb02e);font-size:14px;line-height:1.5';
+    n.textContent = 'これは簡易版の節間モードです。完成版の節間モードとは大きく異なります。'; h.after(n); } }
