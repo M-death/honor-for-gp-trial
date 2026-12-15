@@ -5,7 +5,7 @@
    It lives in memory for the race on screen only. It becomes a file only when リプレイ保存 is pressed on the result,
    and it is dropped the moment the player moves on — no history, nothing in localStorage / IndexedDB / anywhere.
    It only reads the race: no RNG (simRandom / Math.random), no writes to boats, rows or the fleet. */
-const VLOG = { formatFeatures: ['highlights-v1', 'trim-pop-v1', 'racer-profile-v1', 'hull-size-v1', 'gone-v1', 'night-v1', 'evening-v1', 'venue-geometry-v1', 'venue-layout-v1', 'race-info-v1', 'sky-v1', 'turn-mark-motion-v1', 'hit-target-v1', 'rider-motion-v1', 'turn-mark-spin-signed-v1', 'helmet-id-v1'], hz: 60, pre: 20, post: 5, maxMiB: 32, chunk: 600, format: 'hfgp-video-replay', formatVersion: 1,
+const VLOG = { formatFeatures: ['highlights-v1', 'boat-livery-v1', 'trim-pop-v1', 'racer-profile-v1', 'hull-size-v1', 'gone-v1', 'night-v1', 'evening-v1', 'venue-geometry-v1', 'venue-layout-v1', 'race-info-v1', 'sky-v1', 'turn-mark-motion-v1', 'hit-target-v1', 'rider-motion-v1', 'turn-mark-spin-signed-v1', 'helmet-id-v1', 'crowd-v1'], hz: 60, pre: 20, post: 5, maxMiB: 32, chunk: 600, format: 'hfgp-video-replay', formatVersion: 1,
   audioProfileId: 'hfgp-engine-d164', modelSpecId: 'boat3d-d163',    // d236: venue fields come from VENUE (練習コース: 'standard' v1, 住之江: 'suminoe' v2)
   contactGap: 0.25, contactMinJ: 0.05, bumpEv: 0.3, landEv: 0.5, waitPost: 3 };
 const VL_FIELDS = ['x', 'y', 'heading', 'v', 'bank', 'slip', 'hop', 'wil', 'porp', 'roll', 'pitch', 'steer', 'thr', 'splashK', 'rpm', 'vl', 'yaw', 'wakeBump', 'flags', 'lap', 'rank', 'fx', 'fy', 'hv', 'landV', 'progress'];
@@ -81,11 +81,12 @@ VR = (() => {
       water: VENUE_OUTLINE.map(([x, y]) => [r2(x), r2(y)]),
       standsSide: '+y', stands: null,                                   // the game has no stand building: the replay places it
       clock: { x: 0, y: r2(standY(0)), onBank: true },                  // スタンド側中央の岸 (まえの図); not drawn on the water in the game
-      pit: { x: ENTRY.pitX, y: ENTRY.pitY.slice(), exitHeading: 0 },    // 1号艇 innermost; bows toward 1M
+      pit: VENUE.pit ? { x: VENUE.pit.pts[0][0], y: VENUE.pit.pts.map(p => p[1]), berths: VENUE.pit.pts.map(p => p.slice()), exitHeading: VENUE.pit.a, lanes: ENTRY.pitY.slice() }   // d423 大村: berths in the inlet, bows toward 2M (heading rad, game coords: 0 = +x/1M, −π/2 = −y/far side)
+           : { x: ENTRY.pitX, y: ENTRY.pitY.slice(), exitHeading: 0 },    // 1号艇 innermost; bows toward 1M
       lights: { spacing: NIGHT.poleDx, offset: NIGHT.poleOut, poles: poles.map(([x, y]) => [r2(x), r2(y)]) },
       waterType: { 海水: 'salt', 淡水: 'fresh', 汽水: 'brackish' }[V.water] || null,
-      scenery: VENUE.id === 'suminoe' ? 'urban' : 'suburban',
-      distMarks: DIST_MARKS.map(([m, c]) => [m, c]),                     // m before the start line, colour
+      scenery: venueScenery(VENUE.id),   // d421 大村 = seaside (replay 0.60)
+      distMarks: DIST_MARKS.map(([m, c]) => [m, c]), distMarkTopY: DIST_MARKS.map(([m]) => r2(distTopY(-m))),   // d423: the stand-side end of each wire (大村: short of the pit berths)                     // m before the start line, colour
       jikkyoStyle: typeof jkMode !== 'undefined' ? jkMode : null };     // the commentary setting used (std / hot / off) — a setting, not the venue's
   }
   function begin(mode) {
@@ -330,7 +331,7 @@ VR = (() => {
         dq: !!r.dq, out: r.out || null, flying: !!r.flying, relegated: !!r.relegated, fouls: r.fouls || 0, finished: r.fin != null && !r.skipped };
     });
     return { mode: R.mode, order: rows, kimarite: f.order[0] ? kimarite() : null, locked: !!f.locked, caution: !!f.caution,
-      photo: P.map(p => ({ place: p.place, a: p.a.no, b: p.b.no, dt: p.dt, tie: p.tie })), winnerTime: f.order[0] && !f.order[0].skipped ? f.order[0].fin - zr : null };
+      photo: P.map(p => ({ place: p.place, a: p.a.no, b: p.b.no, dt: p.dt, tie: p.tie })), winnerTime: f.order[0] && !f.order[0].skipped ? f.order[0].fin - zr : null, judge: f.judge && f.judge.length ? f.judge : null };   // d474 審判からのお知らせ
   }
   // the end of the 5 s when the race stopped moving before it was over (the solo result pauses the game):
   // a controlled coast from the last real state — the lever shut, the hull running down — marked as such
@@ -375,7 +376,7 @@ VR = (() => {
     const entMotion = r => (r && r.body && r.body.height <= SETSU.body.small.max) ? 'umi_low' : null;   // d406: by height (小柄), not by name
     const ents = R.solo ? [{ no: 1, name: playerName(), class: null, colors: [PLAYER_STYLE.hull, PLAYER_STYLE.num], course: 1, player: true, motor: { deashi: B.deashi ?? 1, mid: B.mMid ?? null, mawari: B.mawari ?? 1, nobi: B.nobi ?? 1 }, tilt: B.tilt ?? 0, motion: null, helmet: null, body: bodyJson(null) }]
       : fleet.boats.map(r => ({ no: r.no, name: r.name || (r.player ? playerName() : null), class: r.prof ? profJa(r.prof) : null, colors: r.col, course: r.trait.course, slow: !!r.trait.slow,
-        player: !!r.player, motor: { deashi: r.b.deashi ?? 1, mawari: r.b.mawari ?? 1, nobi: r.b.nobi ?? 1 }, tilt: r.b.tilt ?? 0, motion: entMotion(r), helmet: helmetIdOf(r), body: bodyJson(r.body) }));
+        player: !!r.player, motor: { deashi: r.b.deashi ?? 1, mawari: r.b.mawari ?? 1, nobi: r.b.nobi ?? 1 }, tilt: r.b.tilt ?? 0, motion: entMotion(r), helmet: helmetIdOf(r), boatLivery: r.boatLivery || null, body: bodyJson(r.body) }));
     const st = !R.solo && fleet.setsu && fleet.setsu.race;
     // d175 racer-profile-v1: who rides (name always, 登録番号, 読み, 成績, motor/boat numbers) and what race this is. Unknown = null
     const noProf = { racerId: null, nameKana: null, branch: null, term: null, age: null, stats: { winRate: null, localWinRate: null, top2Rate: null, avgST: null, flying: null, late: null },
@@ -395,7 +396,8 @@ VR = (() => {
     // d229 夕方: decided when the file is made (a 節間 race's season and start time are set just after the recorder starts)
     if (!R.tod) R.tod = R.night ? 'night' : typeof todNow === 'function' ? todNow() : 'day';
     const race = st ? { title: st.kind || null, raceNo: st.R ?? null, grade: setsu.grade === 'sg' ? 'SG' : '一般', venueName: (VENUES_GEO[setsu.venue] || VENUE).name, venueId: setsu.venue, date: null, day: st.day ?? null,
-                        dayLabel: SETSU.dayJa[st.day] || null, startTime: st.R ? hourTxt(raceHourOf(venueOf(setsu.venue), st.R)) : st.env && st.env.time || null }   // d258: ナイター 1R 15:10
+                        dayLabel: (typeof setsuDayJa === 'function' && setsu ? setsuDayJa(st.day) : SETSU.dayJa[st.day]) || null, startTime: st.R ? hourTxt(raceHourOf(venueOf(setsu.venue), st.R)) : st.env && st.env.time || null,
+                        crowd: typeof setsuIsGP === 'function' && setsuIsGP() ? 'full' : null }   // d463 crowd-v1: 'full' = GP期間の大満員 (stand + 立ち見, loud cheering); null = an ordinary day   // d258: ナイター 1R 15:10
       : { grade: !R.solo && sgMode ? 'SG' : null, venueName: VENUE.name, venueId: VENUE.id, date: null, ...(R.info || (R.info = raceInfo(R.mode, R.tod))) };   // d249 venue; d250 race-info-v1
     const env = Object.assign(R.solo || !waterEnv ? { calm: true, laps: R.solo ? TA.laps : 3 } : { laps: raceLaps(), dir: waterEnv.dir, wind: waterEnv.wind, windVec: { wx: waterEnv.wx, wy: waterEnv.wy },
       tideFlow: waterEnv.cx, tideFlowVec: { cx: waterEnv.cx || 0, cy: waterEnv.cy || 0 }, wave: waterEnv.wave, rain: !!waterEnv.rain, stabilizer: !!waterEnv.stabilizer, temp: waterEnv.temp, waterTemp: waterEnv.wtemp ?? null, tideLv: waterEnv.tideLv }, { timeOfDay: R.tod || (R.night ? 'night' : 'day'), lighting: { night: 'floodlights', evening: 'sunset' }[R.tod || (R.night ? 'night' : 'day')] || 'daylight' });   // d217 ナイトレース
@@ -404,7 +406,7 @@ VR = (() => {
     return {
       mode: R.mode, sg: !R.solo && !!sgMode, race,
       // d384: the paint sheet id (hfgp-livery-v1 folder name)
-      replayDesign: { boat: typeof liveryId === 'function' ? liveryId(VENUE.id) : null }, setsu: st ? { day: st.day, race: st.R, kind: st.kind || null } : null, entryResult: !R.solo && fleet.entryResult ? fleet.entryResult.text : null,
+      replayDesign: { boat: (() => { const ls = ents.map(e => e.boatLivery).filter(Boolean); if (!ls.length) return typeof liveryId === 'function' ? liveryId(VENUE.id) : null; const g = ls.filter(x => x === 'omura_gp_gold').length; return g * 2 >= ls.length ? 'omura_gp_gold' : ls.find(x => x !== 'omura_gp_gold'); })() },   // d452: entries[].boatLivery per boat (GP 金銀混走); this one = the most of them (tie → gold) setsu: st ? { day: st.day, race: st.R, kind: st.kind || null } : null, entryResult: !R.solo && fleet.entryResult ? fleet.entryResult.text : null,
       entries: ents, playerNo: R.solo ? 1 : fleet.playerNo || null, conditions: env,
       venue: { name: VENUE.name, venueId: VENUE.id, courseVersion: VENUE.courseVersion, markX: MK, startLineX: 0, startLineK: VENUE.slitK, stand: VENUE.stand, back: VENUE.back, behind1: VENUE.behind1, behind2: VENUE.behind2, outline: VENUE_OUTLINE.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]), laneYAtSlit: LANE.ys, ...venueLayout() },   // d235 venue-geometry-v1, d250 venue-layout-v1
       units: { x: 'm, +x = right on the 2D screen (toward 1M)', y: 'm, +y = down on the 2D screen', heading: 'rad, 0 = +x, positive turns toward +y', v: 'm/s along the heading',

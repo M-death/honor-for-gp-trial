@@ -490,6 +490,22 @@ const WALL_HIT = { first: 0.6, rub: 0.015 };
 function wallsFor(b) {
   let hit = false, into = 0;
   const cx = Math.cos(b.a), sy = Math.sin(b.a);
+  if (VENUE.water) {   // d423: the venue's water polygon (大村): keep the hull 2 m off the nearest bank
+    if (polyGap(VENUE.water, b.x, b.y) < 2) {
+      const n = polyNearest(VENUE.water, b.x, b.y), L = Math.hypot(n.ex, n.ey) || 1;
+      let nx = n.ey / L, ny = -n.ex / L;   // a normal of that edge; point it into the water
+      if (polyGap(VENUE.water, n.px + nx * 0.5, n.py + ny * 0.5) < polyGap(VENUE.water, n.px - nx * 0.5, n.py - ny * 0.5)) { nx = -nx; ny = -ny; }
+      for (let k = 0; k < 3 && polyGap(VENUE.water, b.x, b.y) < 2; k++) {
+        const m = polyNearest(VENUE.water, b.x, b.y), dx = b.x - m.px, dy = b.y - m.py, d = Math.hypot(dx, dy);
+        const g = polyGap(VENUE.water, b.x, b.y), ux = d > 1e-6 ? (g >= 0 ? dx : -dx) / d : nx, uy = d > 1e-6 ? (g >= 0 ? dy : -dy) / d : ny;
+        b.x = m.px + ux * 2.001; b.y = m.py + uy * 2.001;
+      }
+      hit = true; into = Math.max(into, -(cx * nx + sy * ny));
+    }
+    if (hit) { b.v *= 1 - (b.onWall ? WALL_HIT.rub : WALL_HIT.first) * clamp(into, 0.05, 1); b.vl = 0; }
+    b.onWall = hit;
+    return hit;
+  }
   if (b.x < COURSE.xMin + 2) { b.x = COURSE.xMin + 2; hit = true; into = Math.max(into, -cx); }
   if (b.x > COURSE.xMax - 2) { b.x = COURSE.xMax - 2; hit = true; into = Math.max(into, cx); }
   const yS = standY(b.x) - 2, yB = backY(b.x) + 2;   // d235: the venue's banks (they lean)
@@ -815,7 +831,7 @@ function rpFinish(f) {
   for (const r of f.boats) res.push(`R ${r.no} course=${r.trait ? r.trait.course : '-'}${r.trait && r.trait.slow ? ' slow' : ' dash'} ST=${r.st == null ? '-' : rpN(r.st, 2)} fin=${r.fin != null ? rpN(r.fin - rp.zero, 2) : '-'}${r.relegated ? ' relegated' : ''}${r.out ? ' ' + r.out : ''}${r.dq ? ' dq' : ''}${r.flying ? ' F' : ''}`);
   const text = [...rp.head, ...rp.rows, '#events (t, message)', ...rp.ev, ...res].join('\n');
   const st = f.setsu && f.setsu.race;
-  rpLast = { at: Date.now(), title: `${st ? `節間 ${SETSU.dayJa[setsu ? setsu.day : 0] || ''} ${st.R}R ${st.kind}` : f.playerNo ? 'レース練習' : 'デモ'}　${resultLine()}`, text };
+  rpLast = { at: Date.now(), title: `${st ? `節間 ${(setsu ? setsuDayJa(setsu.day) : '')} ${st.R}R ${st.kind}` : f.playerNo ? 'レース練習' : 'デモ'}　${resultLine()}`, text };
   if (typeof document !== 'undefined' && $('rpChip')) { $('rpChip').hidden = false; clearTimeout(rpFinish.t); rpFinish.t = setTimeout(() => { $('rpChip').hidden = true; }, 25000); }
 }
 const rpLoad = () => { try { return JSON.parse(localStorage.getItem(rpSrc ? rpSrc.key : rpKeyNow()) || '[]'); } catch (e) { return []; } };

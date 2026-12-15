@@ -11,8 +11,19 @@ $('pmenu').addEventListener('click', e => {
   $('pmenu').hidden = true;
   // d263: run the mode on the next tick — with a controller (操作モード コントローラ) start() runs straight through inside this
   // click, and a click() on a button whose own click is still being dispatched does nothing (the run sat paused until X)
+  // d467 (まえ: スマホでも名前入力の状態から): phones only open the keyboard for a focus() made inside the tap itself, so the
+  // GRAND PRIX entry screen opens (and focuses its name field) here, before start()'s awaits
+  if (b.id === 'pmGP' && typeof setsuStart === 'function') {
+    // the first-time 持ち方 screen comes first: then the box opens inside its OK tap instead (also a tap → keyboard)
+    const early = !(TOUCH_UI && !noSensor() && !calibSeen());
+    if (early) setsuStart('gp');
+    start(() => { beginStart(); paused = true; if (!early) setsuStart('gp'); else if (!$('setsuNewBox').hidden && document.activeElement !== $('setsuName')) try { $('setsuName').focus(); } catch (e) {} });
+    return; }
   start(() => { beginStart(); paused = true; setTimeout(() => b.click(), 0); });
 }, true);
+// d474 (まえ 2026-12-15: 足合わせを中断して他のモードにしたら羽美が残る): picking a mode from the in-game menu first ends a
+// チュートリアル／足合わせ that was left open (its HUD, her lines, her boat) and clears the pop-ups still on screen
+$('pmenu').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (!b || !running) return; modeCleanup(); }, true);
 // 練習 ▸ / 相手 ▸: one panel open at a time
 for (const bt of document.querySelectorAll('#pmenu [data-panel]')) bt.addEventListener('click', () => {
   for (const o of document.querySelectorAll('#pmenu [data-panel]')) {

@@ -150,6 +150,7 @@ function onMot(e) {
 const calib = { open: false, ref: null, then: null };
 function openCalib(then) {
   if(noSensor()){if(then)then();return;}
+  try { const ae = document.activeElement; if (ae && ae.blur && ae !== document.body) ae.blur(); } catch (e) {}   // d467: no keyboard over the 持ち方 screen
   $('calUsePad').hidden=controlMode!=='wheel';
   if(controlMode==='wheel')resetPhoneWheel();
   $('calTitle').textContent=controlMode==='wheel'?'スマホ舵の中央を合わせる':'姿勢の基準を合わせる';
@@ -281,6 +282,57 @@ function sfxWillie(x, y) {
   oneShot(0.45, 2400, 500, 0.4 * e, 'bandpass', 0.8);   // the rooster tail
   oneShot(0.2, 380, 90, 0.35 * e, 'lowpass', 1.5);      // the stern digging in
 }
+/* d463 (まえ 2026-12-14: GP期間は観客が大満員、歓声が凄い): the crowd of a GP / GPシリーズ race (crowdFull, setsu.js). まえ's
+   cheering (sfx/cheer_{long,mid,short}.mp3, 48k, loaded the first time a GP race is on): the long one loops all race as the stand's
+   bed — low and muffled while they wait, swelling with the race — and on top a cheer at the start, a short one as the leaders
+   reach the 1st turn mark, one at an accident (a stir), and the long one again, loudest, when the winner crosses the line.
+   Looks at the race only (works in the in-game replay too: the marks reset when the clock goes back). Before the files are in
+   (or if they fail) a noise bed stands in. */
+const CROWD = { files: { long: 'sfx/cheer_long.mp3', mid: 'sfx/cheer_mid.mp3', short: 'sfx/cheer_short.mp3' }, loop: [2.5, 21.5],
+  bed: .07, bedHype: .3, lpLo: 900, lpHi: 5000, tau: 3.2, tauWin: 7,
+  start: { k: 'mid', v: .32, h: .7 }, mark: { k: 'short', v: .3, h: .6 }, acc: { k: 'short', v: .22, h: .4 }, win: { k: 'long', v: .42, h: 1.1 }, hold: .2 };
+const crowdBuf = {};
+function crowdLoad() {
+  for (const k in CROWD.files) if (!(k in crowdBuf)) { crowdBuf[k] = null;
+    fetch(CROWD.files[k]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, ng) => { const p = snd.ctx.decodeAudioData(ab, ok, ng); if (p && p.then) p.then(ok, ng); }))
+      .then(b => { crowdBuf[k] = b; }).catch(() => {}); }
+}
+function crowdShot(e) {
+  const b = crowdBuf[e.k]; if (!b) return;
+  const c = snd.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = e.v;
+  src.connect(g); g.connect(snd.master); src.start();
+}
+function crowdBed() {   // the stand: the long cheer looped through a low-pass that opens as the crowd gets going
+  const c = snd.ctx, f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = CROWD.lpLo; f.Q.value = .5;
+  const g = c.createGain(); g.gain.value = 0; f.connect(g); g.connect(snd.master);
+  return { f, g, src: null, hype: 0, lastT: -1e9, flags: {}, fl: null, lastH: 0 };
+}
+function crowdAudio() {
+  const on = typeof crowdFull === 'function' && crowdFull() && fleet && !lab.active;
+  if (!on && !snd.crowd) return;
+  if (!snd.crowd) { snd.crowd = crowdBed(); crowdLoad(); }
+  const C = snd.crowd, t = snd.ctx.currentTime;
+  if (!on) { C.g.gain.setTargetAtTime(0, t, .5); C.hype = 0; return; }
+  const bed = crowdBuf.long || null;
+  if (!C.src && (bed || snd.noise)) {   // the noise stands in until the cheer is decoded, then gives way to it
+    const src = snd.ctx.createBufferSource(); src.buffer = bed || snd.noise; src.loop = true;
+    if (bed) { src.loopStart = CROWD.loop[0]; src.loopEnd = Math.min(CROWD.loop[1], bed.duration); }
+    src.connect(C.f); src.start(t, bed ? CROWD.loop[0] : 0); C.src = src; C.real = !!bed;
+  } else if (C.src && !C.real && bed) { try { C.src.stop(); } catch (e) {} C.src = null; }
+  if (C.fl !== fleet || time < C.lastT - .5) { C.fl = fleet; C.flags = {}; C.hype = 0; C.acc = fleet.accidents || 0; }   // a new race, or the replay went back
+  const dt = Math.max(0, Math.min(.25, time - C.lastT)); C.lastT = time;
+  const rt = SS.t0 != null ? time - (SS.t0 + CLOCK) : -1e9, F = C.flags;
+  const fire = (k, e) => { if (F[k]) return; F[k] = 1; C.hype += e.h; crowdShot(e); };
+  if (rt >= -.3 && rt < 3) fire('start', CROWD.start); else if (rt >= 3) F.start = 1;
+  if (rt > 2 && fleet.boats.some(r => r.b && !r.out && r.b.x > MK - 18)) fire('mark', CROWD.mark);
+  if ((fleet.accidents || 0) > (C.acc || 0)) { C.acc = fleet.accidents; C.hype += CROWD.acc.h; crowdShot(CROWD.acc); }
+  if ((fleet.finOrder && fleet.finOrder.length) || fleet.boats.some(r => r.fin != null)) fire('win', CROWD.win);
+  C.hype *= Math.exp(-dt / (F.win ? CROWD.tauWin : CROWD.tau));
+  const h = Math.min(1.2, Math.max(C.hype, rt > 0 && !F.win ? CROWD.hold : 0)), k = Math.min(1, h);
+  C.g.gain.setTargetAtTime((C.real ? 1 : .35) * (CROWD.bed + CROWD.bedHype * k), t, h > C.lastH ? .2 : .7); C.lastH = h;
+  C.f.frequency.setTargetAtTime(CROWD.lpLo + (CROWD.lpHi - CROWD.lpLo) * k, t, .3);   // a louder crowd is a brighter one
+}
 // エンジンの音の高さ (0–1.15): one formula for the sound and the video log, so the log has it with the sound off too
 const EAR3D = { range: 90, fall: 1.3, vol: 0.6, behind: 1.2, panM: 12, aheadTone: 0.75 };   // d277 3D: audible to 90 m, full left/right at 12 m beside
 const engineRpm = (b, thr) => clamp(0.15 + 0.55 * (IDLE + (1 - IDLE) * thr) + 0.35 * b.v / 23 - 0.1 * (b.turnLoadV || 0), 0, 1.15);
@@ -290,6 +342,7 @@ function updateAudio() {
   const live = snd.on && running && !paused && !document.hidden;
   snd.master.gain.setTargetAtTime(live ? snd.vol : 0, t, 0.08);
   if (!live) return;
+  try { crowdAudio(); } catch (e) {}   // d463
   const fr = fleet ? focusRow() : null;
   const list = fleet ? fleet.boats.map(r => ({ id: r.no, b: r.b, inp: r.inp, focus: r === fr })) : [{ id: 0, b: B, inp: input, focus: true }];
   const seen = new Set();
@@ -361,7 +414,7 @@ function bgmConfig() {
   try { fetch('bgm/bgm.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !j.tracks) return;
     const tr = {};
-    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' }; }
+    for (const k of ['title', 'menu', 'race', 'race2', 'ta', 'tut', 'goal', 'champ', 'champRp', 'gpDay', 'gpEve', 'gpNight']) { const t = j.tracks[k]; if (t && t.file) tr[k] = { file: 'bgm/' + t.file, loop: Array.isArray(t.loop) && t.loop[1] > t.loop[0] ? t.loop : null, startAt: +t.startAt || 0, from: +t.from || 0, once: k === 'goal' || k === 'champ' || k === 'champRp' }; }
     BGM.tr = tr; BGM.enabled = !!j.enabled; BGM.free = !!j.free; show(BGM.enabled);
   }).catch(() => {}); } catch (e) {}
 }
@@ -371,7 +424,8 @@ function bgmLoad(key) {
   if (!snd.ctx || !BGM.tr[key] || bgm.buf[key] || bgm.loading[key]) return;
   bgm.loading[key] = fetch(BGM.tr[key].file).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(ab => new Promise((ok, ng) => { const p = snd.ctx.decodeAudioData(ab, ok, ng); if (p && p.then) p.then(ok, ng); }))
-    .then(b => { const L = BGM.tr[key] && BGM.tr[key].loop; if (L && L[1] > b.duration) L[1] = b.duration; bgm.buf[key] = b; })   // loop [0, 9999] = the whole file.catch(() => {}).finally(() => { bgm.loading[key] = null; });
+    .then(b => { const L = BGM.tr[key] && BGM.tr[key].loop; if (L && L[1] > b.duration) L[1] = b.duration; bgm.buf[key] = b; })   // loop [0, 9999] = the whole file
+    .catch(() => {}).finally(() => { bgm.loading[key] = null; });   // d449: this line had slipped into the comment above, so a dropped track never loaded again
 }
 function bgmPos(c) {   // where the playing track is now (seconds into the file)
   let p = c.off + (snd.ctx.currentTime - c.t0) * (c.rate || 1);
@@ -403,9 +457,33 @@ function bgmStart(key, pos, fade) {
 }
 const BGM_MENU = ['start', 'pmenu', 'setsu', 'setsuNewBox', 'waku', 'manualBox', 'raceSetup', 'settings'];
 const bgmShown = id => $(id) && !$(id).hidden;
+// d457 (まえ 2026-12-14: GPのレース中の曲、まず夕方から。GPシリーズにも): a GP / GPシリーズ race on the water (my own or watched) has
+// its own track by the time of day (gpDay / gpEve / gpNight in bgm.json), even where the game's BGM is off. It starts at the pit
+// signal (at the start of the race when the ピット離れ is skipped), then runs on by itself and starts over at its end; it stops
+// with the results. undefined = not this case (a time of day without its track falls back to the usual BGM)
+const BGM_GP_TOD = { day: 'gpDay', evening: 'gpEve', night: 'gpNight' };
+function bgmGP() {
+  if (!fleet || !fleet.setsu || typeof setsuIsGP !== 'function' || !setsuIsGP() || lab.active) return undefined;
+  const key = BGM_GP_TOD[typeof todNow === 'function' ? todNow() : 'day'];
+  if (!key || !BGM.tr[key]) return undefined;
+  if (fleet.resShown || bgmShown('resBox')) return null;
+  const cur = bgm.cur;
+  if (cur && cur.key === key && !cur.ended && bgm.gpFleet === fleet) return { key };   // playing: left to run (pauses and fast spectating don't make it jump)
+  if (fleet.bgm0 == null) {
+    if (SS.phase === 'entry') { if (!(fleet.entry && fleet.entry.go != null && time >= fleet.entry.go)) return { key: 'wait:' + key }; fleet.bgm0 = fleet.entry.go; }
+    else fleet.bgm0 = time;
+  }
+  if (!running || paused) return null;
+  bgm.gpFleet = fleet;
+  return { key, pos: Math.max(0, time - fleet.bgm0) };
+}
 // what should be playing now: { key, pos (synced tracks only) } or null
 function bgmWant() {
-  if (!BGM.enabled || !bgm.on || !snd.on || !snd.ctx || document.hidden) return null;
+  if (!bgm.on || !snd.on || !snd.ctx || document.hidden) return null;
+  { const cm = typeof CHAMP_SCREEN !== 'undefined' && CHAMP_SCREEN.music ? CHAMP_SCREEN.music() : undefined;   // d449: the 優勝 ceremony has its own tracks (even where the game's BGM is off)
+    if (cm !== undefined) return cm && BGM.tr[cm.key] ? cm : null; }
+  { const gp = bgmGP(); if (gp !== undefined) return gp; }   // d457
+  if (!BGM.enabled) return null;
   // d366 (体験版 BGM, まえ): title screen, then 羽美's tutorial + 足合わせ (incl. her show lap) have their own tracks
   if (BGM.tr.title && bgmShown('titleScr')) return { key: 'title' };
   if (BGM.tr.tut && ((typeof TUT !== 'undefined' && TUT.on) || (typeof ASHI !== 'undefined' && ASHI.on))) return { key: 'tut' };
@@ -471,7 +549,7 @@ function updateBgm() {
     return;
   }
   // kept on the game's clock; when spectating faster than real time only big slips are put right
-  const thr = playerActive() || simSpeed === 1 ? BGM.sync : 3;
+  const thr = (fleet && playerActive()) || simSpeed === 1 ? BGM.sync : 3;
   if (!cur || cur.key !== w.key) bgmStart(w.key, w.pos, cur && cur.key === 'goal' ? 0.05 : 0.3);
   else if (Math.abs(bgmPos(cur) - (BGM.tr[w.key].loop && w.pos >= BGM.tr[w.key].loop[1] ? BGM.tr[w.key].loop[0] + (w.pos - BGM.tr[w.key].loop[0]) % (BGM.tr[w.key].loop[1] - BGM.tr[w.key].loop[0]) : w.pos)) > thr) bgmStart(w.key, w.pos, 0.08);
 }
@@ -602,7 +680,16 @@ function closeMenu() { $('pmenu').hidden = true; paused = false; last = performa
 function openWaku(kind) { practiceKind = kind; $('wakuNote').textContent = WAKU_NOTE[kind]; $('pmenu').hidden = true; paused = true; $('waku').hidden = false; }
 function soloRestart() { soloKind === 'tenji' ? beginTenji() : soloKind === 'ta' ? beginTA() : beginStart(); }
 // 練習をやり直す (settings / controller X): start the practice in progress again from the beginning
+// d474: the pop-ups of the last run (トースト・実況・イケるっ) go when a run is redone or another mode starts
+function popsClear() { for (const [id, c] of [['toast', 'show'], ['cutin', 'show']]) { const el = $(id); if (el) el.classList.remove(c); }
+  for (const el of document.querySelectorAll('.jk.run')) { el.classList.remove('run'); el.hidden = true; }
+  if (typeof jk !== 'undefined' && jk) { jk.q.length = 0; jk.t = 0; } }
+function modeCleanup() {
+  try { if (typeof TUT !== 'undefined' && TUT.on) tutQuit(true); else if (typeof ASHI !== 'undefined' && ASHI.on) ashiEnd(); } catch (e) {}
+  popsClear();
+}
 function restartPractice() {
+  popsClear();
   for (const id of ['meas', 'pmenu', 'waku', 'taBox']) $(id).hidden = true;
   if (!$('slitPhoto').hidden) $('slitPhoto').hidden = true;
   paused = false; last = performance.now();
@@ -661,6 +748,20 @@ const VENUE_MEAS = {
     lap: { x: MK - 95, side: 1 },
     note: '展示＝バックの2マーク手前175mから25mまで150m（伸び）／まわり足＝1マーク手前95mから回って1マーク後75mまで／一周＝1マーク手前95mから次の周の同じ所まで（なにわ競艇場の区間。直線は測りません）',
     ticks: [['mawari', 'to', 'まわり足 終'], ['tenji', 'from', '展示 始'], ['tenji', 'to', '展示 終'], ['mawari', 'from', 'まわり足 始／一周']] },
+  // d423 大村 (まえ 2026-12-03 公式「オリジナル展示タイムの計測区間変更」: ナイター開催で 5 m ずつ計 10 m 伸びた後). Distances are not
+  // published (only the figure), so the line was fitted to the real times (boatbank 2026: 70 motors, 真ん中 まわり足 6.49 / 直線 7.47 /
+  // 一周 37.89 / 展示 6.95): one line 35 m before 1M — まわり足 = from it on the home side round 1M to it on the back side; 直線 = from
+  // there to 30 m past the centre line (CPU A1/B1: まわり足 6.34/6.73, 直線 ≈7.5). 一周 = the home-side line, lap to lap (CPU ≈35.6–36.5:
+  // the real 37.9 is the 展示航走's gentler turns).
+  omura: { gates: {
+      // 展示 (まえ 2026-12-03: 大村は自動計測、普通は2マークのスリット裏から2マークまでの150mだが、大村は1マーク寄りから — 徳山・福岡と同じ、
+      // 加速が出る): 150 m on the back straight from 75 m past 1M (as なにわ's real one; the exact start isn't published)
+      tenji: { from: { x: 30, side: -1 }, to: { x: -120, side: -1 } },   // まえ 2026-12-03: センター手前30mから150m（2マークの30m手前まで）
+      choku: { from: { x: 115, side: -1 }, to: { x: -30, side: -1 } },
+      mawari: { from: { x: 115, side: 1 }, to: { x: 115, side: -1 } } },
+    lap: { x: 115, side: 1 },
+    note: '展示＝バックのセンターライン手前30mから150m（2マークの30m手前まで、1マーク寄り）／まわり足＝1マーク手前35mの線から回ってバックの同じ線まで／直線＝そこからセンターラインを30m過ぎるまで／一周＝スタンド側の同じ線から次の周の同じ所まで（大村の区間。公式は距離を出していないので、実際のタイムに合わせた位置）',
+    ticks: [['choku', 'to', '直線 終'], ['tenji', 'from', '展示 始'], ['tenji', 'to', '展示 終'], ['mawari', 'to', 'まわり足 終／直線 始', -2.6], ['mawari', 'from', 'まわり足 始／一周']] },
 };
 const GATES = {}, LAP_GATE = { x: 0, side: -1 };
 let MEAS_NOTE = '';
@@ -908,7 +1009,7 @@ const PAD_MENU = { repeat0: 0.38, repeat: 0.14, stick: 0.55, scroll: 700 };
 const padNav = { surf: null, el: null, held: 0, t: 0 };
 function padMenuSurface() {
   let best = null, bz = -1;
-  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip')) {
+  for (const el of document.querySelectorAll('.overlay, #labSetup, #labRun, #rpChip, #gpDraw3d, #champScr')) {
     if (el.hidden || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
     const z = +getComputedStyle(el).zIndex || 0;
     if (z >= bz) { bz = z; best = el; }
