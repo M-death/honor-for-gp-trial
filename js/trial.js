@@ -2,13 +2,13 @@
    The trial is the main game's files plus this one. d198 (まえ): the public trial has two modes only — タイムアタック and
    6艇レース — and a short settings screen. To update the trial, copy the main game's js/ and index.html over and keep this
    file and its <script> line (and the 体験版 title). */
-const TRIAL = { ver: 't236', base: 'd476' };
+const TRIAL = { ver: 't237', base: 'd478' };
 // t226 (まえ 2026-12-01: 更新のたびに告知ポストを先に出して、そのリンクを載せて公開。意見はそのポストへのリプで): the title's X button.
 // One fixed address per version (x.com / twitter.com only); empty = no button. Opens outside the game (new tab, noopener).
 // d421: venues still in development (core.js VENUE_DEV, e.g. 大村) never show in the trial
 // t231 GP仕様 (まえ 2026-12-15): 王村 opens — GPモード・GPシリーズ・6艇レース, 期間限定 (taken out by hand in a later update, with a
 // notice on the title 3 days before: TRIAL_GP_END). Never for タイムアタック (its records would stay after the period).
-const TRIAL_GP = true, TRIAL_GP_END = '';   // TRIAL_GP_END: e.g. '12月25日' → the title shows the closing notice
+const TRIAL_GP = false, TRIAL_GP_END = '';   // TRIAL_GP_END: e.g. '12月25日' → the title shows the closing notice
 if (typeof VENUE_DEV !== 'undefined') {
   if (TRIAL_GP) {
     VENUE_DEV.length = 0;   // venueAllowed('omura') → true
@@ -23,6 +23,12 @@ if (typeof VENUE_DEV !== 'undefined') {
   } else { for (const sel of document.querySelectorAll('select.venue-sel')) for (const o of [...sel.options]) if (VENUE_DEV.includes(o.value)) o.remove();
     if (VENUE_DEV.includes(VENUE.id)) setVenue('standard'); }
 }
+// t237 (まえ 2026-12-25: 体験版の女子賞金王バージョン): なにわの女子賞金王決定戦（QC通りのトライアル）、タイトルに QUEEN ボタン
+const TRIAL_QC = false, TRIAL_QC_SOON = '12月28日';   // t237 (まえ 2026-12-25 19:40): まずは GP を外してタイトルを元に戻し、女王決定戦は「12月28日から開催」の告知だけ（本物のトライアル初日に合わせて開ける）
+const TRIAL_TITLE_GP = false;   // t230 の夜のGP1枚絵 → false で t229 までの透過キャラ絵（title/chars.webp）
+if (!TRIAL_GP) for (const id of ['pmGP', 'pmRealGP', 'pmChampPv']) { const e = $(id); if (e) { e.hidden = true; e.style.display = 'none'; } }   // t237: GP編は終了
+if (!TRIAL_GP) { const o = $('setsuGrade') && $('setsuGrade').querySelector('option[value="gps"]'); if (o) { o.hidden = o.disabled = true; if ($('setsuGrade').value === 'gps') $('setsuGrade').value = 'ippan'; } }
+if (!TRIAL_QC && $('pmQC')) { $('pmQC').hidden = true; $('pmQC').style.display = 'none'; }
 const TRIAL_X = 'https://x.com/HalfLife_mae/status/2132777351515930884';
 // d384 (まえ: 体験版はその時の本編に合わせて版ごとに塗装を固定、選択なし): なにわ = キャラ模様（体験版の期間だけ。なにわの既定ではない）
 if (typeof LIVERY !== 'undefined') LIVERY.fix = { suminoe: 'naniwa_cat', standard: 'practice', omura: 'practice' };   // t231: 王村の6艇レースは練習場の塗装（金・銀は GP・シリーズの出走表から）
@@ -105,6 +111,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 #titleScr .menu button.go{background:#ffc21a;color:#111;border-color:#fff3c4}
 #titleScr .menu button.gp{background:linear-gradient(180deg,#fff1b0,#e2a91c 55%,#b67a08);color:#2a1700;border-color:#fff3c4;letter-spacing:.08em;font-family:inherit;display:flex;align-items:baseline;justify-content:center;gap:.6em;box-shadow:0 0 18px rgba(255,200,60,.45),0 4px 14px rgba(0,0,0,.35)}
 #titleScr .menu button.gp small{font-size:.62em;letter-spacing:.05em;padding:1px 6px;border-radius:4px;background:#2a1700;color:#ffd34d}
+#titleScr .menu button.qc{background:linear-gradient(180deg,#ffe3ef,#d9568f 55%,#8e2457);color:#fff;border-color:#ffe6f0;letter-spacing:.08em;font-family:inherit;display:flex;align-items:baseline;justify-content:center;gap:.6em;box-shadow:0 0 18px rgba(255,140,190,.45),0 4px 14px rgba(0,0,0,.35);text-shadow:0 1px 3px rgba(60,0,30,.6)}
+#titleScr .menu button.qc small{font-size:.62em;letter-spacing:.05em;padding:1px 6px;border-radius:4px;background:#4a0f2c;color:#ffc6dc;text-shadow:none}
 #titleScr .gpEnd{margin-top:-.8vh;text-align:center;font-size:12px;font-weight:700;color:#ffd34d;text-shadow:0 1px 4px #000}
 #titleScr .menu button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #titleScr .help{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(5vh + var(--sb,0px));width:min(440px,86vw);background:rgba(8,12,36,.95);border:1px solid rgba(255,255,255,.45);border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6}
@@ -112,13 +120,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 #titleScr .ver{position:absolute;right:calc(10px + var(--sr,0px));bottom:calc(6px + var(--sb,0px));font-size:11px;opacity:.7}
 @media (max-width:760px) and (orientation:landscape){#titleScr .menu{width:min(280px,38vw)}}
 @media (orientation:portrait){#titleScr .wip{top:auto;left:50%;transform:translateX(-50%);bottom:calc(22px + var(--sb,0px));max-width:none;width:min(330px,86vw);text-align:center;font-size:11px}#titleScr .chars{top:20vh;height:80vh;object-position:81% 0;-webkit-mask-image:linear-gradient(#0000,#000 8vh);mask-image:linear-gradient(#0000,#000 8vh)}#titleScr .logoImg{height:auto;width:94vw;max-width:94vw;top:calc(4vh + var(--st,0px))}#titleScr .menu{width:min(330px,72vw);bottom:calc(4vh + 60px + var(--sb,0px))}#titleScr .menu button{font-size:18px;padding:12px 14px}}
-@media (prefers-reduced-motion:reduce){#titleScr .chars,#titleScr .logoImg{animation:none}}`;
+@media (prefers-reduced-motion:reduce){#titleScr .chars,#titleScr .logoImg{animation:none}}
+#titleScr .qcSoon{text-align:center;font-size:clamp(12px,2.8vh,15px);font-weight:700;color:#fff;padding:.9vh 10px;border-radius:10px;background:linear-gradient(180deg,rgba(217,86,143,.92),rgba(142,36,87,.92));border:1px solid #ffe6f0;box-shadow:0 0 14px rgba(255,140,190,.4);letter-spacing:.04em;line-height:1.45}
+#titleScr .qcSoon b{font-size:1.2em;letter-spacing:.1em}`
+ + (TRIAL_TITLE_GP ? '' : `
+#titleScr .chars{inset:auto;left:50%;bottom:0;width:auto;height:84vh;object-fit:fill;transform:translateX(-50%);animation:tRiseOld 1.1s ease-out both;-webkit-mask-image:none;mask-image:none}
+@keyframes tRiseOld{from{opacity:0;transform:translate(-50%,3vh)}to{opacity:1;transform:translate(-50%,0)}}
+@media (orientation:portrait){#titleScr .chars{top:auto;height:auto;width:128vw;bottom:calc(4vh + 190px + var(--sb,0px))}#titleScr .glow{height:45%}}
+@media (prefers-reduced-motion:reduce){#titleScr .chars{animation:none}}`);
   document.head.appendChild(css);
   const T = document.createElement('div'); T.id = 'titleScr'; T.setAttribute('role', 'dialog'); T.setAttribute('aria-label', 'タイトル');
-  T.innerHTML = '<img class="chars" src="title/bg_gp.webp" alt="夜のグランプリ">'
+  T.innerHTML = (TRIAL_TITLE_GP ? '<img class="chars" src="title/bg_gp.webp" alt="夜のグランプリ">' : '<div class="glow"></div><img class="chars" src="title/chars.webp" alt="夏水・瑞月・羽美">')
     + '<img class="logoImg" src="title/logo.webp" alt="Honor for GP"><div class="logo" hidden><h1>Honor for GP</h1><span class="sub">波の向こうに</span></div><span class="tag">体験版</span>'
     + '<div class="wip"><b>開発中の体験版です。</b>まだ未完成のため、内容は製品版と異なることがあります。</div>'
-    + '<div class="menu">' + (TRIAL_GP ? `<button class="gp" id="tGP"><small>期間限定</small>GRAND PRIX</button>${TRIAL_GP_END ? `<div class="gpEnd">グランプリは${TRIAL_GP_END}で終了します</div>` : ''}` : '') + '<button class="go" id="tGo">ゲーム開始</button><button id="tSet">設定</button><button id="tInst">インストール</button><button id="tX" class="xl" hidden>最新情報・ご意見はこちら（X）</button></div>'
+    + '<div class="menu">' + (!TRIAL_QC && TRIAL_QC_SOON ? `<div class="qcSoon"><b>女王決定戦</b><br>${TRIAL_QC_SOON}から期間限定で開催！</div>` : '') + (TRIAL_QC ? '<button class="qc" id="tQC"><small>期間限定</small>QUEEN<small>女子賞金王決定戦</small></button>' : '') + (TRIAL_GP ? `<button class="gp" id="tGP"><small>期間限定</small>GRAND PRIX</button>${TRIAL_GP_END ? `<div class="gpEnd">グランプリは${TRIAL_GP_END}で終了します</div>` : ''}` : '') + '<button class="go" id="tGo">ゲーム開始</button><button id="tSet">設定</button><button id="tInst">インストール</button><button id="tX" class="xl" hidden>最新情報・ご意見はこちら（X）</button></div>'
     + `<div class="help" id="tHelp" hidden></div><div class="ver">${TRIAL.ver}（${GAME_VER}）</div>`;
   document.body.appendChild(T);
   // the pictures missing → the text logo (and no characters)
@@ -130,6 +145,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   { const xb = $('tX'), ok = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]+(\/status\/\d+)?\/?$/.test(TRIAL_X);
     xb.hidden = !ok; if (ok) xb.addEventListener('click', () => { const w = window.open(TRIAL_X, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; }); }
   // t231: GRAND PRIX straight from the title (the menu's own button, so its first-tap path opens the entry with the name box focused)
+  if ($('tQC')) $('tQC').addEventListener('click', () => { close(); try { if (!isPC() || screenMode === 'full') lockLandscape(); } catch (e) {} if (!(window.View3D && View3D.firstWait)) $('pmQC').click(); });
   if ($('tGP')) $('tGP').addEventListener('click', () => { close(); try { if (!isPC() || screenMode === 'full') lockLandscape(); } catch (e) {} if (!(window.View3D && View3D.firstWait)) $('pmGP').click(); });   // t235: still loading → the menu's wait box first
   $('tGo').addEventListener('click', () => { close(); try { if (!isPC() || screenMode === 'full') lockLandscape(); } catch (e) {} });
   // t233 (まえ 2026-12-15: レース中にメニューに入ったら、タイトルに戻るも): under 走行に戻る, only while a run is open.
