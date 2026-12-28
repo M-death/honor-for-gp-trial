@@ -2,7 +2,7 @@
    The trial is the main game's files plus this one. d198 (まえ): the public trial has two modes only — タイムアタック and
    6艇レース — and a short settings screen. To update the trial, copy the main game's js/ and index.html over and keep this
    file and its <script> line (and the 体験版 title). */
-const TRIAL = { ver: 't237', base: 'd478' };
+const TRIAL = { ver: 't237b', base: 'd478' };
 // t226 (まえ 2026-12-01: 更新のたびに告知ポストを先に出して、そのリンクを載せて公開。意見はそのポストへのリプで): the title's X button.
 // One fixed address per version (x.com / twitter.com only); empty = no button. Opens outside the game (new tab, noopener).
 // d421: venues still in development (core.js VENUE_DEV, e.g. 大村) never show in the trial
@@ -24,7 +24,7 @@ if (typeof VENUE_DEV !== 'undefined') {
     if (VENUE_DEV.includes(VENUE.id)) setVenue('standard'); }
 }
 // t237 (まえ 2026-12-25: 体験版の女子賞金王バージョン): なにわの女子賞金王決定戦（QC通りのトライアル）、タイトルに QUEEN ボタン
-const TRIAL_QC = false, TRIAL_QC_SOON = '12月28日';   // t237 (まえ 2026-12-25 19:40): まずは GP を外してタイトルを元に戻し、女王決定戦は「12月28日から開催」の告知だけ（本物のトライアル初日に合わせて開ける）
+const TRIAL_QC = false, TRIAL_QC_SOON = '12月29日';   // t237 (まえ 2026-12-25 19:40): まずは GP を外してタイトルを元に戻し、女王決定戦は「12月28日から開催」の告知だけ（本物のトライアル初日に合わせて開ける）
 const TRIAL_TITLE_GP = false;   // t230 の夜のGP1枚絵 → false で t229 までの透過キャラ絵（title/chars.webp）
 if (!TRIAL_GP) for (const id of ['pmGP', 'pmRealGP', 'pmChampPv']) { const e = $(id); if (e) { e.hidden = true; e.style.display = 'none'; } }   // t237: GP編は終了
 if (!TRIAL_GP) { const o = $('setsuGrade') && $('setsuGrade').querySelector('option[value="gps"]'); if (o) { o.hidden = o.disabled = true; if ($('setsuGrade').value === 'gps') $('setsuGrade').value = 'ippan'; } }
