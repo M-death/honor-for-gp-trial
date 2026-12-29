@@ -11,7 +11,7 @@ let VR = null;   // 動画用ログ (vlog.js) — null until it loads
 const D2R = Math.PI / 180;
 const $ = id => document.getElementById(id);
 // 版: shown on the start screen and written into the logs. Bump it with every update (dNNN).
-const GAME_VER = 'd478';
+const GAME_VER = 'd566';
 if ($('verTag')) $('verTag').textContent = GAME_VER;
 const cv = $('cv'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
@@ -95,19 +95,22 @@ const venueScenery = id => id === 'suminoe' ? 'urban' : id === 'omura' ? 'seasid
 // (まえ: 本体の github.io では URL に ?dev を付けて開いた時だけ — 普通に開いた人には見せない)
 const venueDevOn = () => { try { return typeof TRIAL === 'undefined' && !/honor-for-gp-trial/i.test(location.pathname) && (!/github\.io$/i.test(location.hostname) || /[?&]dev\b/.test(location.search)); } catch (e) { return false; } };
 const VENUE_LIST = ['standard', 'suminoe', ...VENUE_DEV];   // (VENUE_DEV ones are dropped where venueDevOn() is false: venueAllowed)
-const venueAllowed = id => !!VENUES_GEO[id] && (!VENUE_DEV.includes(id) || venueDevOn());
+// d488 (まえ 2026-12-26: 開発版から前回のGPモードと王村を抜いて): closed venues — in no menu anywhere; GPモード・GPシリーズ・GPの開発用ボタン go with 王村.
+// Old replay logs still play on their own water (setVenue's 3rd argument). To open it again: take the id out of VENUE_OFF.
+const VENUE_OFF = ['omura'];
+const venueAllowed = id => !!VENUES_GEO[id] && !VENUE_OFF.includes(id) && (!VENUE_DEV.includes(id) || venueDevOn());
 let VENUE = VENUES_GEO.standard;
 // d384 (まえ: 本編は塗装を選べる、体験版はその時の本編に合わせて版ごとに固定。好きな画像を貼れて制御できなくなるのは避ける): only the
 // official paint sheets shipped in the build (hfgp3d/liveries/<id>, hfgp-livery-v1), chosen by id. '' = the venue's own. The trial sets
 // LIVERY.fix (one id per venue, no choice). The id goes into the replay log (header.replayDesign.boat) so the replay paints the same.
 const LIVERY = { key: 'honorGP.livery', pick: '', fix: null,
-  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー', omura_gp_gold: '王村GP 金', omura_gp_silver: '王村GP 銀' },
+  list: { naniwa: 'なにわカラー', naniwa_cat: 'なにわカラー（キャラ模様）', practice: '練習場カラー', omura_gp_gold: '王村GP 金', naniwa_qc: 'なにわ QG', omura_gp_silver: '王村GP 銀' },
   def: { suminoe: 'naniwa', standard: 'practice', omura: 'practice' } };
 try { LIVERY.pick = localStorage.getItem(LIVERY.key) || ''; } catch (e) {}
 function liveryId(venueId = VENUE.id) {
   const d = LIVERY.def[venueId] || 'practice';
   if (LIVERY.fix) return LIVERY.list[LIVERY.fix[venueId]] ? LIVERY.fix[venueId] : d;
-  return LIVERY.list[LIVERY.pick] ? LIVERY.pick : d;
+  return LIVERY.list[LIVERY.pick] && !(/^omura_/.test(LIVERY.pick) && !venueAllowed('omura')) ? LIVERY.pick : d;
 }
 const venueEdge = (pts, x) => { const i = x <= pts[1][0] ? 0 : 1, [x0, y0] = pts[i], [x1, y1] = pts[i + 1]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
 const standY = x => venueEdge(VENUE.stand, x);          // the stand-side wall (+y)
@@ -178,8 +181,8 @@ const LANE = { ys: [] };
 const COURSE = { xMin: 0, xMax: 0, yMin: 0, yMax: 0, marks: [{ x: MK, y: 0, name: '1M' }, { x: -MK, y: 0, name: '2M' }] };
 const VENUE_OUTLINE = [];
 const venueHooks = [];   // other files: what to redo when the venue changes (TA records, ranking table…)
-function setVenue(id, keep = true) {
-  VENUE = venueAllowed(id) ? VENUES_GEO[id] : VENUES_GEO.standard;
+function setVenue(id, keep = true, forLog = false) {
+  VENUE = venueAllowed(id) || forLog && VENUES_GEO[id] ? VENUES_GEO[id] : VENUES_GEO.standard;
   COURSE.xMin = -MK - VENUE.behind2; COURSE.xMax = MK + VENUE.behind1;
   COURSE.yMin = Math.min(backY(COURSE.xMin), backY(COURSE.xMax), -venueEdge(VENUE.back, 0)); COURSE.yMax = Math.max(standY(COURSE.xMin), standY(COURSE.xMax), standY(0));
   VENUE_OUTLINE.length = 0;

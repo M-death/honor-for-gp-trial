@@ -1730,6 +1730,7 @@ const OVL = [...document.querySelectorAll('.overlay')].filter(o => o.id !== 'sta
 let last = 0, lost = false, draws3d = 0, ms3d = 0;
 function render(now) {
   requestAnimationFrame(render);
+  if (typeof TM !== 'undefined' && TM.run) return;   // d491 テストモード「まとめて測る」: no drawing behind it
   pillText();   // d286: the 視点 pill follows the 2D カメラ too (cheap: only writes on a change)
   if (mode === '2d' || !set || lost) { if (canvas.style.display !== 'none') { canvas.style.display = 'none'; light2d(false); syncCredit(); } if (lens.cv) lens.cv.style.display = 'none'; if (glare.cv) glare.cv.style.display = 'none'; return; }
   // d336 (まえ: 電池消費が激しい → 省電力): 3Dのfps上限 (設定 なし／45／30) and, behind a menu / 結果 / 設定 or while paused,
@@ -1826,8 +1827,9 @@ function frame3d(now) {
   visionStep();   // d422
   swellStep(dt);   // d300
   if (sun.castShadow) sun.shadow.camera.updateProjectionMatrix();
-  camera.updateMatrixWorld(); if (refl && mode !== 'top') renderReflection(w * dpr, h * dpr);   // 上空: the mirror would only show the sky
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld(); if (refl && mode !== 'top' && !window.View3D.draw) renderReflection(w * dpr, h * dpr);   // 上空: the mirror would only show the sky
+  if (window.View3D.draw) window.View3D.draw({ THREE, renderer, scene, camera, actors, me, w, h, mode });   // d512: another picture of the same boats in place of this one
+  else renderer.render(scene, camera);
   if (window.recAfter3D) window.recAfter3D();   // d304 簡易リプレイ動画 (rec.js): copy this frame while it is fresh
 }
 
@@ -1867,6 +1869,7 @@ const btn = document.createElement('button'); btn.className = 'pill'; btn.id = '
 btn.addEventListener('click', e => { e.stopPropagation(); if (typeof viewCycle === 'function') viewCycle(1); pillText(); btn.blur(); });
 // d384: ボートの塗装 (settings) — official sheets only (core.js LIVERY); the trial fixes it per version (LIVERY.fix, no row)
 { const ls = document.getElementById('liverySel');
+  if (ls && !venueAllowed('omura')) for (const o of [...ls.options]) if (/^omura_/.test(o.value)) o.remove();   // d488
   if (ls) { ls.value = LIVERY.list[LIVERY.pick] ? LIVERY.pick : '';
     ls.addEventListener('change', () => { LIVERY.pick = ls.value; try { localStorage.setItem(LIVERY.key, ls.value); } catch (e) {}
       for (const a of actors.values()) if (a.setLivery && a.livery && a.livery !== 'lane') a.setLivery(liveryId(), a.livName || ''); }); } }

@@ -85,6 +85,7 @@ const tempFeet = env => { if (!env || env.temp == null) return { tempLow: 0, tem
 function motorK(b, v = b.v) {
   if (!b || b.nobi == null) return 1;
   let tk = tiltPull(b.tilt || 0, v, b.tiltVar);
+  if (tk < 0 && b.tiltLowK != null) tk *= b.tiltLowK;   // d498: her weight thrown forward gets the bow down sooner (女王決定戦の羽美)
   if (tk > 0 && b.tiltFit != null) tk *= b.tiltFit;   // d203: a rider who can't set her motor up gets the tilt's pull only when it happens to suit it (羽美)
   if (b.mMid == null) { const w = clamp((v - 14) / 8, 0, 1); return (b.deashi * (1 - w) + nobiFx(b) * w + tk) * (b.powerK || 1) * mawariK(b, MAWARI.thr); }
   // 3つの速度域: 出足 (low), 回り足・行き足 (mid), 伸び (top), blended by speed; temperature hits the low end harder
@@ -582,9 +583,10 @@ function boatContacts(list) {
       const P0 = P === a ? [va0, vla0] : [vc0, vlc0];
       P.v += (P0[0] - P.v) * SHOVE.keep * (0.5 + share); P.vl += (P0[1] - P.vl) * SHOVE.keep * (0.5 + share);   // the pusher holds its line
       const ox = P === a ? nx : -nx, oy = P === a ? ny : -ny, fvx = Math.cos(V.a), fvy = Math.sin(V.a);   // away from the pusher
-      const kick = SHOVE.k * J * (0.5 + share) / (V.bodyShove || 1);   // d406: a small rider is thrown further
-      V.vl = clamp(V.vl + kick * (-ox * fvy + oy * fvx), -SHOVE.vlMax, SHOVE.vlMax);
-      V.shoveT = Math.max(V.shoveT || 0, SHOVE.t * clamp(J / SHOVE.jRef, 0.3, 1));
+      const kick = SHOVE.k * J * (0.5 + share) / (V.hitK ?? (V.bodyShove || 1));   // d406: a small rider is thrown further
+      const vlTop = SHOVE.vlMax / Math.max(1, V.hitK ?? 1);   // d509: the hard hits all ended at the ceiling, so it comes down with ぶつかり耐性 too
+      V.vl = clamp(V.vl + kick * (-ox * fvy + oy * fvx), -vlTop, vlTop);
+      V.shoveT = Math.max(V.shoveT || 0, SHOVE.t * clamp(J / SHOVE.jRef, 0.3, 1) / (V.hitK ?? 1));   // d509 hitK = ぶつかり耐性
       V.shoveBy = P; V.shoveAt = time;   // d267: who shoved and when (race.js: 押し出しで内側航走させたら押した側が失格)
     }
     // an off-centre hit swings the hull
@@ -832,7 +834,7 @@ function rpFinish(f) {
   const text = [...rp.head, ...rp.rows, '#events (t, message)', ...rp.ev, ...res].join('\n');
   const st = f.setsu && f.setsu.race;
   rpLast = { at: Date.now(), title: `${st ? `節間 ${(setsu ? setsuDayJa(setsu.day) : '')} ${st.R}R ${st.kind}` : f.playerNo ? 'レース練習' : 'デモ'}　${resultLine()}`, text };
-  if (typeof document !== 'undefined' && $('rpChip')) { $('rpChip').hidden = false; clearTimeout(rpFinish.t); rpFinish.t = setTimeout(() => { $('rpChip').hidden = true; }, 25000); }
+  if (typeof document !== 'undefined' && $('rpChip') && !(typeof TM !== 'undefined' && TM.run)) { $('rpChip').hidden = false; clearTimeout(rpFinish.t); rpFinish.t = setTimeout(() => { $('rpChip').hidden = true; }, 25000); }
 }
 const rpLoad = () => { try { return JSON.parse(localStorage.getItem(rpSrc ? rpSrc.key : rpKeyNow()) || '[]'); } catch (e) { return []; } };
 function rpStore(entry) { const all = rpLoad(); all.unshift(entry); while (all.length > RP.keep) all.pop(); for (;;) { try { localStorage.setItem(rpKeyNow(), JSON.stringify(all)); break; } catch (e) { if (all.length <= 1) break; all.pop(); } } return all; }

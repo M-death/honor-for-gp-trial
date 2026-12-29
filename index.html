@@ -185,6 +185,7 @@ table.race.st tr.me td{background:rgba(255,180,46,.14)}
 .calbox .calx,.calbox .caly{position:absolute;background:rgba(233,245,242,.25)}
 .calbox .calx{left:8px;right:8px;top:50%;height:1px}.calbox .caly{top:8px;bottom:8px;left:50%;width:1px}
 #calDot{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#ffb42e;box-shadow:0 0 8px rgba(255,180,46,.7)}
+@media (max-height:430px){.calbox{transform:scale(.6);margin:-26px auto -28px}#calib .card{padding:12px 22px}#calib p{margin:4px 0}}
 .rpChip{position:fixed;z-index:7;left:50%;bottom:calc(10px + var(--sb));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:14px;background:rgba(5,24,31,.88);border:1px solid var(--hud-line);color:var(--fg);font-size:13px;font-weight:700}
 .rpChip .btn{padding:8px 14px;font-size:13px}
 .overlay{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(12px + var(--st)) calc(16px + var(--sr)) calc(12px + var(--sb)) calc(16px + var(--sl));background:rgba(4,20,26,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
@@ -318,6 +319,16 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
   #tBig{font-size:clamp(22px,7vh,34px)}.toast{top:calc(40% + var(--st))}
   .dashbtn{width:64px;height:64px;bottom:calc(min(28vh,96px) + 30px + var(--sb))}.dashbtn b{font-size:19px}.claimbtn{right:calc(98px + var(--sr))}
 }
+#setsuNewBox .row{flex-wrap:nowrap}#setsuNewBox label{min-width:0;max-width:100%;white-space:normal}#setsuNewBox select,#setsuNewBox .btn{max-width:100%;box-sizing:border-box}   /* d489: long options no longer push the box out on phones */
+#setsuNewBox .card.qcpick{max-width:820px!important;display:flex;flex-direction:column}.qcpick>#setsuPick{order:1}.qcpick>.row{order:2}.qcpick>p{order:3;margin-top:14px}.qcpick>#setsuCast{order:4}.qcpick #setsuGpRank{display:none}.qcpick #setsuGpRankL{font-size:0}
+#setsuPick h2{margin:2px 0 8px;font-size:20px;color:#ffd34d}#setsuPick .g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#setsuPick button{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:2px solid var(--hud-line);border-radius:12px;padding:6px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;cursor:pointer;text-align:center;transition:background .15s,border-color .15s}
+#setsuPick button.nd{border-color:rgba(255,211,77,.55)}#setsuPick button:disabled{opacity:.5;cursor:not-allowed}#setsuPick button:not(:disabled):not([aria-checked=true]):hover{background:rgba(255,211,77,.16);border-color:#ffd34d}
+#setsuPick button[aria-checked=true]{background:#ffd34d;border-color:#fff;color:#1c1300}#setsuPick button[aria-checked=true] span,#setsuPick button[aria-checked=true] small{color:#1c1300;opacity:1}
+#setsuPick button:focus-visible{outline:3px solid #fff;outline-offset:2px}#setsuPick i{display:block;width:min(72px,80%);aspect-ratio:1;border-radius:10px;overflow:hidden}#setsuPick i img,#setsuPick i svg{width:100%;height:100%;display:block}
+#setsuPick small{font-size:11px;opacity:.8}#setsuPick b{font-size:14px;white-space:nowrap}#setsuPick span{font-size:11px;line-height:1.3}#setsuPick .nd span{color:#ffd34d;font-weight:700}
+#setsuGo:disabled{background:#3a4a52;color:#b9c8cf;cursor:not-allowed}
+@media (max-width:640px){#setsuPick .g{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -441,8 +452,9 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
       <p id="pmKeys" class="menu-help">PC：W/S＝スロットル　A/D＝舵　矢印＝体重移動／コントローラ：トリガー＝スロットル　右スティック＝舵　左スティック＝体重移動</p>
     </div>
     <button class="btn big gp-btn" id="pmGP" data-play hidden><span class="gp-t">GRAND PRIX</span><small>期間限定・賞金上位18人の頂上決戦</small></button>
-    <button class="btn big gp-btn qc-btn" id="pmQC" data-play><span class="gp-t">QUEEN</span><small>期間限定・女子賞金上位12人の女王決定戦</small></button>
+    <button class="btn big gp-btn qc-btn" id="pmQC" data-play><span class="gp-t">QUEEN</span><small>期間限定・クイーンズグランプリ（QG）</small></button>
     <button class="btn" id="pmChampPv" hidden>優勝セレモニー試写（開発用）</button>
+    <button class="btn" id="pmQcPv" hidden>QGエンディング試写（開発用）</button>
     <button class="btn" id="pmRealGP" hidden>第41回GP優勝戦（実際のメンバー・開発用）</button>
     <div class="menu-main">
       <button class="btn big" id="pmTut" data-play><svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/><path d="M17 4l2-1.5M19 7.5h2.5"/></svg>チュートリアル<small>羽美と走って操作を覚える</small></button>
@@ -500,7 +512,7 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
     <p id="setsuNewP">前検日（モーター抽選・整備）→ 予選4日（1日1〜2走・計6走）→ 5日目 準優勝戦 → 最終日 優勝戦。48人の中で得点率を競います。</p>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
       <label>選手名 <input id="setsuName" maxlength="12" value="あなた"></label>
-      <label id="setsuGradeL">大会 <select id="setsuGrade"><option value="ippan" selected>一般戦（A1〜B2の48人）</option><option value="sg">SG（全員A1・トップクラス10人、初日12Rにドリーム戦）</option><option value="gps">GPシリーズ（大村・A1トップ以上、3日目からトライアル1st敗退組が合流）</option></select></label>
+      <label id="setsuGradeL">大会 <select id="setsuGrade"><option value="ippan" selected>一般戦（A1〜B2の48人）</option><option value="sg">SG（全員A1・トップクラス10人、初日12Rにドリーム戦）</option><option value="gps">GPシリーズ（王村・A1トップ以上、3日目からトライアル1st敗退組が合流）</option></select></label>
       <label id="setsuGpRankL" hidden>賞金順位 <select id="setsuGpRank"><option value="1">1位（トライアル2ndから）</option><option value="2">2位（トライアル2ndから）</option><option value="3">3位（トライアル2ndから）</option><option value="4">4位（トライアル2ndから）</option><option value="5">5位（トライアル2ndから）</option><option value="6">6位（トライアル2ndから）</option><option value="7">7位（トライアル1stから）</option><option value="8">8位（トライアル1stから）</option><option value="9">9位（トライアル1stから）</option><option value="10" selected>10位（トライアル1stから）</option><option value="11">11位（トライアル1stから）</option><option value="12">12位（トライアル1stから）</option><option value="13">13位（トライアル1stから）</option><option value="14">14位（トライアル1stから）</option><option value="15">15位（トライアル1stから）</option><option value="16">16位（トライアル1stから）</option><option value="17">17位（トライアル1stから）</option></select>（18位は宇城 速水）</label>
       <label>級 <select id="setsuCls"><option value="TOP">A1★（トップクラス）</option><option>A1</option><option>A2</option><option selected>B1</option><option>B2</option></select>（おまかせ時の強さ）</label>
       <label>性別 <select id="setsuSex"><option value="m" selected>男子（最低体重52kg）</option><option value="f">女子（最低体重47kg）</option></select> 体重 <input id="setsuWt" type="number" min="44" max="62" step="0.5" value="53" style="width:64px">kg 身長 <input id="setsuHt" type="number" min="145" max="185" step="1" value="165" style="width:64px">cm</label>
@@ -739,6 +751,8 @@ body.v3d .pad{opacity:.55}body.v3d .pad .box{background:rgba(5,24,31,.35)}
 <script src="js/view.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/setsu.js"></script>
+<script src="js/oni.js"></script>
+<script src="js/ending.js"></script>
 <script src="js/player.js"></script>
 <script src="js/ta.js"></script>
 <script src="js/net.js"></script>
