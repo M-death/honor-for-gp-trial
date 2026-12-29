@@ -2,7 +2,7 @@
    The trial is the main game's files plus this one. d198 (まえ): the public trial has two modes only — タイムアタック and
    6艇レース — and a short settings screen. To update the trial, copy the main game's js/ and index.html over and keep this
    file and its <script> line (and the 体験版 title). */
-const TRIAL = { ver: 't332', base: 'd566' };
+const TRIAL = { ver: 't333', base: 'd567' };
 // t226 (まえ 2026-12-01: 更新のたびに告知ポストを先に出して、そのリンクを載せて公開。意見はそのポストへのリプで): the title's X button.
 // One fixed address per version (x.com / twitter.com only); empty = no button. Opens outside the game (new tab, noopener).
 // d421: venues still in development (core.js VENUE_DEV, e.g. 大村) never show in the trial

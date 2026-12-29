@@ -436,6 +436,7 @@ function buildWorld() {
     }
   }
   boomLights(g);   // d338
+  startLight(g);   // d567
   // 空中線 (distance marks): a wire over the home straight with flags, square to the stand like the start line
   const dm = new THREE.Group(); dm.name = 'dist';
   for (const [d, col] of DIST_MARKS) {
@@ -625,7 +626,39 @@ function boomLights(g) {
       void main(){ vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1.) discard; float a = op * vI * (1. - r) * (1. - r); gl_FragColor = vec4(col * a, a); }` });
   boomPts = new THREE.Points(geo, mat); boomPts.frustumCulled = false; boomPts.renderOrder = 3; g.add(boomPts);
 }
+/* d567 (まえ 2026-12-30: ターンマークみたいに、はっきりとスタートラインが見えるように): a see-through curtain of light on the start
+   line with a column at each end and a bright strip on the water, until the player's boat has crossed it (view.js
+   startLineLit, 設定 スタートラインの光). It thins out right in front of the camera, so passing through it doesn't flash */
+const STLIGHT = { H: 9, W: .6, R: .45, minK: .009, col: 0xff5ad8, colDay: 0xff1fb4, op: { day: .85, evening: .85, night: .8 } };   // (pink: no buoy, distance flag or lamp has it)
+let stLight = null;
+function startLight(g) {
+  const y0 = 2.2, y1 = standY(0), grp = new THREE.Group(); grp.name = 'stlight';
+  const U = { op: { value: .5 }, add: { value: 1 }, col: { value: new THREE.Color(STLIGHT.col) }, H: { value: STLIGHT.H } };
+  const mk = frag => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 vP; varying vec2 vU; void main(){ vec4 p = modelMatrix * vec4(position, 1.); vP = p.xyz; vU = uv; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `uniform float op, add, H; uniform vec3 col; varying vec3 vP; varying vec2 vU;
+      void main(){ float d = distance(cameraPosition, vP), near = smoothstep(2., 14., d), h = vU.y * H, a; ${frag} a = clamp(a * op * near, 0., 1.); gl_FragColor = add > .5 ? vec4(col * a, a) : vec4(col, a); }` });
+  const quad = (a, b, c, d, m, ro) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    q.setIndex([0, 1, 2, 0, 2, 3]); const me = new THREE.Mesh(q, m); me.frustumCulled = false; me.renderOrder = ro; grp.add(me); return me; };
+  const up = [];   // (standing parts: not in the 上空 view, where the water only mirrors them)
+  const xa = slitXAt(y0), xb = slitXAt(y1), w = STLIGHT.W, H = STLIGHT.H;
+  const wall = mk('float t = max(.5, d * .009); a = .34 * pow(1. - vU.y, 1.1) * smoothstep(5., 32., d) + .66 * (1. - smoothstep(t * .6, t * 1.4, h));'), strip = mk('a = 1.5 * smoothstep(0., .25, vU.y) * smoothstep(1., .75, vU.y);');
+  up.push(quad([xa, .05, y0], [xb, .05, y1], [xb, H, y1], [xa, H, y0], wall, 3));
+  quad([xa - w, .07, y0], [xb - w, .07, y1], [xb + w, .07, y1], [xa + w, .07, y0], strip, 2);
+  const pm = pillarMat.clone(); pm.uniforms.R.value = STLIGHT.R; pm.uniforms.minK.value = STLIGHT.minK; pm.uniforms.H.value = 30;
+  for (const [x, y] of [[xa, y0], [xb, y1 - .6]]) { const m = new THREE.Mesh(pillarGeo, pm); m.position.set(x, 0, y); m.frustumCulled = false; m.renderOrder = 3; grp.add(m); up.push(m); }
+  grp.visible = false; g.add(grp); stLight = { grp, up, U, mats: [wall, strip, pm], pm, day: null };
+}
+function startLightStep() {
+  const L = stLight; if (!L) return;
+  L.grp.visible = typeof startLineLit === 'function' && startLineLit(); if (!L.grp.visible) return;
+  for (const m of L.up) m.visible = mode !== 'top';
+  const day = tod !== 'night', op = STLIGHT.op[tod] || STLIGHT.op.day; L.U.op.value = op; L.pm.uniforms.op.value = op;
+  if (L.day !== day) { L.day = day; const c = day ? STLIGHT.colDay : STLIGHT.col; for (const u of [L.U, L.pm.uniforms]) { u.add.value = day ? 0 : 1; u.col.value.set(c); }
+    for (const m of L.mats) { m.blending = day ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } }
+}
 function markStep(dt, rows) {
+  startLightStep();
   if (boomPts) { const dark = tod === 'night' || tod === 'evening'; boomPts.visible = PILLAR.on && dark;
     if (dark) { const U = boomPts.material.uniforms; U.t.value = -time * BOOML.speed; U.op.value = tod === 'night' ? 1 : .7; U.scale.value = renderer ? renderer.getSize(new THREE.Vector2()).y * renderer.getPixelRatio() / 2 / Math.tan(camera.fov * Math.PI / 360) : 400; } }
   if (pillarMat) { const day = tod !== 'night' && tod !== 'evening', U = pillarMat.uniforms; U.op.value = PILLAR.op[tod] || PILLAR.op.day;

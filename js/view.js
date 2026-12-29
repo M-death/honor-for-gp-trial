@@ -313,6 +313,24 @@ function drawNightWater(S) {
   }
   ctx.restore();
 }
+// d567 (まえ 2026-12-30: ターンマークみたいに、はっきりとスタートラインが見えるように。選択項目で): the start line is lit
+// (2D: a glowing solid line; 3D: play3d.js startLight) from the 待機 until the player's own boat is over it — not in a replay
+const STLINE = { key: 'honorGP.startLight', on: true };
+try { STLINE.on = localStorage.getItem(STLINE.key) !== 'off'; } catch (e) {}
+{ const el = $('startLight'); if (el) { el.value = STLINE.on ? 'on' : 'off'; el.addEventListener('change', e => {
+  STLINE.on = e.target.value !== 'off'; try { localStorage.setItem(STLINE.key, e.target.value); } catch (x) {} }); } }
+function startLineLit() {
+  if (!STLINE.on || (typeof RPV !== 'undefined' && RPV.on) || (SS.phase !== 'count' && SS.phase !== 'entry')) return false;
+  const r = typeof playerRow === 'function' ? playerRow() : null;
+  return !(r && r.st != null);
+}
+function drawStartLight(S) {
+  if (!startLineLit()) return;
+  const x0 = slitXAt(2), y1 = standY(0), x1 = slitXAt(y1), w = Math.max(.35, 3 * DPR / S), k = isNight() ? .95 : .8;
+  ctx.save(); ctx.setLineDash([]); ctx.lineCap = 'round';
+  for (const [m, a] of [[7, .14], [3.5, .25], [1, k]]) { ctx.strokeStyle = m === 1 ? `rgba(255,120,220,${a})` : `rgba(255,60,200,${a})`; ctx.lineWidth = w * m; ctx.beginPath(); ctx.moveTo(x0, 2); ctx.lineTo(x1, y1); ctx.stroke(); }
+  ctx.restore();
+}
 // d250 (まえ: ナイトだと仮線が見えにくい、ターンマークがいつ来るかわからん): over the night darkness, the guide lines
 // (start line, the line through each mark, the dashed line 20 m before it, the turning rings) and the marks glow softly
 function drawNightGuides(g = ctx, o = {}) {   // d286: also painted once into the 3D 上空 view (play3d.js: own blur, no buoys)
@@ -631,6 +649,7 @@ function draw() {
   }
 
   if (isNight()) { drawNightWater(S); drawNightGuides(); }
+  drawStartLight(S);
   // spray
   for (let i = spray.length - 1; i >= 0; i--) {
     const s = spray[i], age = time - s.t;
